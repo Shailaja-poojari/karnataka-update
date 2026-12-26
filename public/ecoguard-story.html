@@ -1,0 +1,753 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>EcoGuard story map</title>
+<meta name="claude:search" content="A scroll-driven story map demo of a smart eco-tourism safety system for a trekking destination. As you scroll, a schematic map flies between places, a bus and trekkers animate along routes, and phone and dashboard mockups pop up for booking, tracking, geofencing, SOS and check-out. Fourteen chapters, simulated data. Similar to a scrollytelling map or ArcGIS StoryMap.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js"></script>
+<style>
+/* Layout: narrative column on the left scrolls; a sticky map stage on the right reacts to scroll position. Mobile: stage pins on top, text scrolls below. */
+:root{
+  --bg:#EDF2EE; --panel:#FFFFFF; --panel2:#F3F7F4; --ink:#0F1E19; --muted:#51655B; --line:#C9D7CE;
+  --terrain:#E2EBE4; --contour:#86A696; --water:#B9D6E6; --city:#CDD9D2; --road:#B7C6BC; --halo:#E2EBE4;
+  --accent:#12724F; --on-accent:#FFFFFF;
+  --ok:#1B9A6C; --info:#2584C2; --warn:#C47F0C; --crit:#D0392E; --idle:#7A8A82; --bt:#6E45B8;
+  --permit:rgba(27,154,108,.16); --restrict:rgba(208,57,46,.20); --route:#2584C2; --trail:#2B3A33; --hill:#12724F;
+  --shadow:0 10px 30px rgba(10,30,22,.18);
+  --f-display:'Bricolage Grotesque',system-ui,sans-serif; --f-body:'IBM Plex Sans',system-ui,sans-serif; --f-mono:'IBM Plex Mono',ui-monospace,monospace;
+  --topH:52px; --stageH:54svh;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--panel)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;height:var(--topH);background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.brand b{font:700 19px var(--f-display);letter-spacing:-.01em}
+.brand span{font:500 11px var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.dots{display:flex;gap:5px;flex:1;justify-content:center;min-width:0}
+.dot{width:22px;height:8px;border-radius:4px;border:0;background:var(--line);padding:0;transition:background .3s,width .3s}
+.dot.done{background:var(--accent);opacity:.55}.dot.on{background:var(--accent);width:34px;opacity:1}
+.tag{font:500 11px var(--f-mono);color:var(--warn);border:1px solid currentColor;border-radius:99px;padding:3px 10px;white-space:nowrap}
+.bar{position:absolute;left:0;bottom:-1px;height:2px;background:var(--accent);width:0}
+
+/* grid */
+.wrap{display:grid;grid-template-columns:minmax(340px,30%) 1fr;padding-right:max(0px,env(safe-area-inset-right,0px))}
+.story{grid-column:1;grid-row:1;padding-left:max(0px,env(safe-area-inset-left,0px))}
+.stage{grid-column:2;grid-row:1;position:sticky;align-self:start;top:calc(var(--topH) + env(safe-area-inset-top,0px));height:calc(100svh - var(--topH) - env(safe-area-inset-top,0px));overflow:hidden;background:var(--terrain);border-left:1px solid var(--line)}
+.chap{min-height:calc(var(--len) * 100svh);padding:28px 20px 28px 24px}
+.ccard{position:sticky;top:calc(var(--topH) + env(safe-area-inset-top,0px) + 28px);opacity:.38;transition:opacity .4s}
+.chap.on .ccard{opacity:1}
+.meta{display:flex;gap:10px;align-items:center;font:500 11px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.meta .num{background:var(--accent);color:var(--on-accent);padding:2px 7px;border-radius:4px}
+.ccard h2{font:700 clamp(28px,3vw,40px)/1.05 var(--f-display);letter-spacing:-.02em;margin:12px 0 10px;text-wrap:balance}
+.ccard p{margin:0 0 16px;max-width:52ch;color:var(--ink)}
+.os{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;padding:12px 0 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.os dt{font:500 11px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--accent);padding-top:2px}
+.os dd{margin:0}
+.endpad{height:30svh}
+
+/* stage furniture */
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ov{position:absolute;z-index:3}
+.legend{left:12px;top:12px;display:flex;flex-direction:column;gap:5px;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:500 11px var(--f-body);backdrop-filter:blur(6px)}
+.legend:empty{display:none}
+.lg{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.sw{width:16px;height:8px;border-radius:2px;flex:none}
+.sw.route{background:var(--route);height:4px}.sw.trail{background:none;border-top:2px dashed var(--trail);height:0}
+.sw.permit{background:var(--permit);border:1px solid var(--ok)}.sw.restrict{background:var(--restrict);border:1px solid var(--crit)}
+.sw.pin{width:9px;height:9px;border-radius:50%;background:var(--route);border:2px solid var(--panel)}
+.sw.base{width:10px;height:10px;border-radius:2px;background:var(--accent)}
+.sw.mesh{width:8px;height:8px;border-radius:50%;background:var(--bt)}.sw.shadow{background:none;border:1px dashed var(--warn)}.sw.gw{background:none;border:1px dashed var(--info);border-radius:50%;width:10px;height:10px}
+.sw.poi{width:10px;height:10px;background:var(--panel);border:2px solid var(--ink);border-radius:50%}
+.clock{right:12px;top:12px;font:500 12px var(--f-mono);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;display:none}
+.clock.on{display:block}
+.clock small{color:var(--muted);margin-right:6px;font-size:10px;letter-spacing:.08em}
+.badge{left:12px;bottom:56px;font:500 10px var(--f-mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:flex;gap:8px;align-items:center}
+.north{width:26px;height:26px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;background:var(--panel);font:600 10px var(--f-mono);color:var(--muted)}
+.banner{left:50%;top:12px;transform:translate(-50%,-90px);background:var(--crit);color:#fff;border-radius:10px;padding:9px 14px;font:600 13px var(--f-body);box-shadow:var(--shadow);transition:transform .45s;max-width:calc(100% - 24px);z-index:6}
+.banner.on{transform:translate(-50%,0)}
+.foot{left:0;right:0;bottom:0;height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);z-index:7}
+.foot .cl{flex:1;font:500 12px var(--f-mono);color:var(--muted);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot .cl b{color:var(--ink);font-weight:500}
+.nb{width:32px;height:28px;border:1px solid var(--line);background:var(--panel2);border-radius:6px;font-size:16px;line-height:1}
+.nb:hover{border-color:var(--accent)}.nb:disabled{opacity:.35;cursor:default}
+.scrollhint{left:50%;bottom:58px;transform:translateX(-50%);font:500 11px var(--f-mono);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:5px 12px;transition:opacity .4s;animation:bob 1.8s ease-in-out infinite}
+.scrollhint.off{opacity:0;pointer-events:none}
+@keyframes bob{50%{transform:translate(-50%,4px)}}
+
+/* map svg */
+.L{transition:opacity .6s ease}.L.off{opacity:0;pointer-events:none}
+.cl2{fill:none;stroke:var(--contour);stroke-width:.8;opacity:.5;vector-effect:non-scaling-stroke}
+.cl2.maj{stroke-width:1.3;opacity:.8}
+.lake{fill:var(--water)}.blk{fill:var(--city)}
+.rd{fill:none;stroke:var(--road);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.permit{fill:var(--permit)}.restrict{fill:var(--restrict)}
+.fence{fill:none;stroke:var(--ok);stroke-width:1.8;stroke-dasharray:7 5;vector-effect:non-scaling-stroke}
+.rzb{fill:none;stroke:var(--crit);stroke-width:1.2;vector-effect:non-scaling-stroke;opacity:.7}
+.trc{fill:none;stroke:var(--terrain);stroke-width:7;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.tr{fill:none;stroke:var(--trail);stroke-width:2.4;stroke-dasharray:1 6;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.rtc{fill:none;stroke:var(--panel);stroke-width:8;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.rt{fill:none;stroke:var(--route);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.shad{fill:color-mix(in srgb,var(--warn) 14%,transparent);stroke:var(--warn);stroke-width:1.4;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
+.gwr{fill:color-mix(in srgb,var(--info) 10%,transparent);stroke:var(--info);stroke-width:1.4;stroke-dasharray:3 4;vector-effect:non-scaling-stroke}
+.link{fill:none;stroke:var(--ok);stroke-width:1.6;stroke-dasharray:3 6;vector-effect:non-scaling-stroke;animation:flow 1s linear infinite}
+.link.gwl{stroke:var(--info)}
+@keyframes flow{to{stroke-dashoffset:-9}}
+.pl{font:600 11px var(--f-body);fill:var(--ink);paint-order:stroke;stroke:var(--halo);stroke-width:3.5px;stroke-linejoin:round}
+.pl.sm{font-size:10px;fill:var(--muted)}.pl.crit{fill:var(--crit)}.pl.ok{fill:var(--ok)}.pl.warn{fill:var(--warn)}
+.pl.city{font:700 15px var(--f-display);letter-spacing:.3em;fill:var(--muted);stroke-width:0}
+.vis{transition:opacity .4s}
+.vis .dot2{fill:var(--c);stroke:var(--panel);stroke-width:2}
+.vis .pr{fill:none;stroke:var(--c);stroke-width:1.5;transform-box:fill-box;transform-origin:center;animation:ping 2.2s ease-out infinite}
+.s-pre{--c:var(--idle)}.s-live,.s-sync{--c:var(--ok)}.s-gw,.s-mesh{--c:var(--info)}.s-off{--c:var(--warn)}.s-warn{--c:#F07A2B}.s-sos{--c:var(--crit)}
+.s-sos .pr,.s-warn .pr{animation-duration:1s;stroke-width:2.5}.s-pre .pr,.s-off .pr{animation-duration:3.6s}
+@keyframes ping{from{transform:scale(.8);opacity:.9}to{transform:scale(3);opacity:0}}
+.hide{opacity:0}
+
+/* tracking modes on the map */
+#map [data-m]{display:none}
+#map.m0 [data-m="0"],#map.m1 [data-m="1"],#map.m2 [data-m="2"]{display:inline}
+#map.modeon .hm2,#map.modeon [data-L="gateway"],#map.modeon [data-L="mesh"],#map.modeon [data-L="shadow"],#map.modeon [data-L="trails"] .pl{display:none}
+.card.modec{left:12px;right:12px;width:auto;border:2px solid var(--mc);border-top-width:8px}
+.card.modec h4{font-size:21px;color:var(--mc);text-transform:uppercase}
+.msteps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none;counter-reset:n}
+.msteps li{counter-increment:n;background:var(--panel2);border-radius:8px;padding:7px 9px;line-height:1.4}
+.msteps li::before{content:"Step " counter(n);display:block;font:500 11px var(--f-mono);color:var(--mc)}
+@media (max-width:860px){.card.modec{left:6px;right:6px;width:auto;padding:6px 8px}.card.modec h4{font-size:13px;margin-bottom:4px}.msteps{grid-template-columns:1fr 1fr;gap:4px}.msteps li{font-size:10px;padding:3px 5px}.msteps li::before{display:none}}
+
+/* overlays */
+.phone{right:5%;top:50%;margin-top:-262px;width:252px;height:524px;border-radius:38px;background:#0b100e;padding:9px;box-shadow:var(--shadow);opacity:0;transform:translateX(40px);transition:opacity .5s,transform .5s;pointer-events:none;z-index:4}
+.phone.on{opacity:1;transform:none}
+.screen{position:relative;width:100%;height:100%;border-radius:30px;overflow:hidden;background:#F6F9F7;color:#10201A;font:12px/1.4 var(--f-body)}
+.screen>div{animation:sin .4s ease both}
+@keyframes sin{from{opacity:0;transform:translateY(8px)}}
+.card{left:12px;bottom:56px;width:min(300px,40%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow);font-size:12.5px;opacity:0;transform:translateY(16px);transition:opacity .45s,transform .45s;pointer-events:none;z-index:4}
+.card.on{opacity:1;transform:none}
+.card h4{margin:0 0 8px;font:700 15px var(--f-display)}
+.card .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line);color:var(--muted)}
+.card .kv b{color:var(--ink);font-weight:500;font-family:var(--f-mono);font-size:12px;text-align:right}
+.crow{display:flex;gap:9px;align-items:center;padding:7px 8px;border-radius:8px;border:1px solid transparent;color:var(--muted);transition:all .3s}
+.crow.on{background:var(--panel2);border-color:var(--line);color:var(--ink)}
+.crow i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.dash{right:12px;top:12px;bottom:56px;width:min(580px,62%);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:14px;overflow:auto;opacity:0;transform:translateX(40px);transition:opacity .5s,transform .5s;pointer-events:none;z-index:4}
+.dash.on{opacity:1;transform:none;pointer-events:auto}
+.dh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.dh b{font:700 17px var(--f-display)}.dh span{font:500 11px var(--f-mono);color:var(--muted)}.dh .lv{margin-left:auto;color:var(--ok)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:var(--panel2);border-radius:8px;padding:8px 10px}
+.kpi small{display:block;font:500 10px var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.kpi b{font:700 22px var(--f-display);font-variant-numeric:tabular-nums}
+.kpi.bad b{color:var(--crit)}
+.dash table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.dash th{font:500 10px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+.dash td{padding:6px;border-bottom:1px solid var(--line)}
+.pill{display:inline-block;border-radius:99px;padding:1px 9px;font:500 11px var(--f-body);color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.dash h5{margin:14px 0 6px;font:500 10px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.inc{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:var(--panel2);margin-bottom:5px;font-size:12px}
+.inc b{font:500 11px var(--f-mono)}.inc .pill{margin-left:auto}
+
+/* app screens (own light palette) */
+.sb{display:flex;justify-content:space-between;padding:10px 18px 4px;font:600 10px var(--f-mono)}
+.ah{background:#12724F;color:#fff;padding:10px 16px 14px}.ah small{opacity:.8;font-size:10px;letter-spacing:.06em;text-transform:uppercase}.ah b{display:block;font:700 17px var(--f-display)}.ah span{opacity:.85;font-size:11px}
+.ab{padding:12px 16px;display:flex;flex-direction:column;gap:7px}
+.ab label{font:500 10px var(--f-mono);color:#51655B;text-transform:uppercase;letter-spacing:.05em;margin-top:3px}
+.fld{background:#fff;border:1px solid #C9D7CE;border-radius:8px;padding:8px 10px}
+.stp{display:flex;justify-content:space-between;align-items:center}.stp i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#E4EEE8;display:grid;place-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chips span{border:1px solid #C9D7CE;border-radius:99px;padding:4px 9px;background:#fff;font-size:11px}.chips .sel{background:#12724F;color:#fff;border-color:#12724F}
+.tot{display:flex;justify-content:space-between;padding-top:8px;border-top:1px dashed #C9D7CE;margin-top:3px}.tot b{font:700 16px var(--f-display)}
+.abtn{border:0;border-radius:10px;background:#12724F;color:#fff;padding:11px;font:600 13px var(--f-body);text-align:center}
+.abtn.red{background:#D0392E}.abtn.ghost{background:#E4EEE8;color:#12724F}
+.note{font:500 10px var(--f-mono);color:#7A8A82;text-align:center}
+.cen{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:34px 18px 14px}
+.ring{width:64px;height:64px;border-radius:50%;background:#1B9A6C;color:#fff;display:grid;place-items:center;font-size:32px;animation:pop .5s .1s both}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+.cen h3{margin:6px 0 0;font:700 18px var(--f-display)}.cen p{margin:0;color:#51655B}
+.rows{width:100%;text-align:left;margin-top:8px}.rows div{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid #DCE6DF}.rows b{font:500 11px var(--f-mono)}
+.chk{display:flex;gap:9px;align-items:center;padding:8px 10px;background:#fff;border:1px solid #DCE6DF;border-radius:8px}
+.chk i{width:16px;height:16px;border-radius:4px;border:2px solid #12724F;display:grid;place-items:center;color:transparent;font-style:normal;font-size:11px;animation:tick .3s both}
+@keyframes tick{to{background:#12724F;color:#fff}}
+.prog{height:8px;border-radius:4px;background:#DCE6DF;overflow:hidden;margin:6px 0}.prog i{display:block;height:100%;background:#12724F;width:0;animation:fill 2.4s ease-out forwards}
+@keyframes fill{to{width:100%}}
+.tg{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #DCE6DF}
+.sw2{width:34px;height:20px;border-radius:99px;background:#12724F;position:relative}.sw2::after{content:"";position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff}
+.alertbox{margin:12px 14px;border-radius:14px;padding:16px;color:#fff;background:#F07A2B;animation:shake .5s .1s 2}
+.alertbox.red{background:#D0392E}.alertbox b{display:block;font:700 18px var(--f-display);margin-bottom:4px}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.stars{color:#E0A100;letter-spacing:3px;font-size:18px}
+.bars{display:flex;gap:6px;align-items:flex-end}.bars>div{flex:1;display:flex;flex-direction:column;align-items:center;font-size:9px;color:#51655B}.bars i{width:100%;background:#12724F;border-radius:4px 4px 0 0}
+.banner.info{background:var(--accent);color:var(--on-accent)}
+#map [data-h]{display:none}
+#map.hist [data-h]{display:inline}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}.mini div{background:#fff;border:1px solid #DCE6DF;border-radius:8px;padding:6px 8px;text-align:left}.mini b{display:block;font:700 15px var(--f-display)}.mini small{color:#51655B;font-size:10px}
+
+@media (max-width:860px){
+  .wrap{display:block}
+  .tag{display:none}.brand span{display:none}
+  .stage{position:sticky;top:calc(var(--topH) + env(safe-area-inset-top,0px));height:var(--stageH);z-index:5;border-left:0;border-bottom:1px solid var(--line)}
+  .story{padding-left:0}
+  .chap{min-height:calc(var(--len) * 62svh);padding:14px 16px}
+  .ccard{top:calc(var(--topH) + var(--stageH) + env(safe-area-inset-top,0px) + 12px);background:var(--bg)}
+  .ccard h2{font-size:24px;margin:8px 0 6px}.ccard p{font-size:14px;margin-bottom:10px}.os{display:none}
+  .legend,.badge{display:none}
+  .phone{right:6px;top:auto;bottom:50px;margin-top:0;transform-origin:bottom right;transform:scale(.5) translateX(40px)}
+  .phone.on{transform:scale(.5)}
+  .card{width:calc(100% - 150px);font-size:11px;padding:10px;bottom:50px}
+  .dash{left:8px;right:8px;top:8px;width:auto}.hm{display:none}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+}
+/* 3D satellite map */
+#map{position:absolute!important;--ink:#fff;--muted:#E6EEE9;--halo:rgba(0,0,0,.85);--panel:#fff;--ok:#2BE39C;--crit:#FF5247;--warn:#FFB930;--info:#3DB8FF;--bt:#B98CFF;--idle:#C3CFC9;--route:#3DB8FF;--accent:#12A06C;--on-accent:#fff}
+.mk{width:0;height:0;pointer-events:none}.mk svg{overflow:visible;width:1px;height:1px;display:block}
+.mk.off{display:none}
+.mk .pl{font-size:12px}.mk .pl.city{font-size:17px}
+.os{display:none}
+.ccard h2{letter-spacing:-.025em}
+.chap.on .ccard{animation:rise .5s ease both}@keyframes rise{from{transform:translateY(10px)}}
+.tb{height:28px;border:1px solid var(--line);background:var(--panel2);border-radius:6px;font:600 12px var(--f-body);padding:0 10px;white-space:nowrap}
+.badge{bottom:74px}
+.maplibregl-ctrl-bottom-right{bottom:44px}.maplibregl-ctrl-bottom-left{bottom:44px}
+.maplibregl-ctrl-attrib{font-size:9px;color:#111}
+.cover{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:24px;color:#fff;background:linear-gradient(rgba(5,20,14,.86),rgba(5,20,14,.94));transition:opacity .7s,visibility .7s}
+.cover.gone{opacity:0;visibility:hidden}
+.cover small{font:500 12px var(--f-mono);letter-spacing:.2em;text-transform:uppercase;color:#7FE3BC}
+.cover h1{margin:0;font:700 clamp(44px,8vw,96px)/1 var(--f-display);letter-spacing:-.03em}
+.cover p{margin:0;max-width:46ch;font-size:clamp(15px,2vw,19px)}
+.cover div{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.cover button{border:1px solid #fff;border-radius:99px;padding:12px 26px;background:transparent;color:#fff;font-weight:600}
+.cover button.main{background:#fff;color:#0F3D2C}
+.err{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:30px;font-weight:600}
+@media (max-width:860px){.tb{padding:0 7px;font-size:11px}.foot{gap:6px;padding:0 8px}.mk .pl{font-size:10px}}
+/* story-map presentation style */
+body:has(#cover:not(.gone)) .card{visibility:hidden}
+.mk .pl{stroke:none;fill:#fff;text-shadow:0 0 2px #000,0 0 3px #000,0 1px 5px #000;font-weight:600}
+.mk .pl.crit{fill:#FFB4AE}.mk .pl.ok{fill:#9BF5CC}.mk .pl.warn{fill:#FFD98A}
+.top{background:#fff}.tag{display:none}
+.secs{display:flex;gap:2px;flex:1;justify-content:center;overflow-x:auto;scrollbar-width:none}
+.secs button{border:0;background:none;padding:0 14px;height:var(--topH);font:500 13px var(--f-body);color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.secs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.dots{display:none}
+.wrap{grid-template-columns:minmax(360px,32%) 1fr}
+.story{background:var(--panel)}.chap{padding:40px 36px}
+.meta .num{display:none}
+.ccard h2{font-weight:700}.ccard p{font-size:16px;line-height:1.7}
+.cover{place-content:end start;justify-items:start;text-align:left;padding:clamp(24px,6vw,88px);background:linear-gradient(to top,rgba(4,16,12,.92),rgba(4,16,12,.35) 60%,rgba(4,16,12,.15))}
+.cover div{justify-content:flex-start}
+@media (max-width:860px){.wrap{display:block}.chap{padding:16px}.secs{justify-content:flex-start}.secs button{padding:0 9px;font-size:12px}.brand span{display:none}.cover{background:rgba(4,16,12,.8)}}
+/* navigation */
+.menu{border:1px solid var(--line);background:var(--panel2);border-radius:6px;padding:6px 12px;font:600 13px var(--f-body);white-space:nowrap;margin-left:auto}
+.toc{position:fixed;z-index:40;top:calc(var(--topH) + env(safe-area-inset-top,0px) + 6px);right:10px;width:min(320px,calc(100vw - 20px));max-height:calc(100svh - var(--topH) - 24px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px}
+.toc[hidden]{display:none}
+.toc button{display:flex;gap:10px;width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:8px 10px;font-size:13px}
+.toc button:hover{background:var(--panel2)}.toc button.on{background:var(--accent);color:#fff}
+.toc i{font:500 11px var(--f-mono);min-width:18px;opacity:.7;padding-top:2px}
+.recenter{left:50%;top:56px;transform:translateX(-50%);z-index:6;background:#fff;border:1px solid var(--line);border-radius:99px;padding:7px 14px;font:600 12px var(--f-body);box-shadow:var(--shadow);white-space:nowrap}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-group{margin-bottom:6px}
+.foot .nb{width:44px;height:32px;font-size:20px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<div class="cover" id="cover"><small>Story map · Demonstration scenario · simulated data</small><h1>EcoGuard</h1><p>A smart eco-tourism safety system for trekking at Savandurga, from first booking to last check-out.</p><div><button class="main" id="start">Explore the story</button><button id="auto">▶ Play guided tour</button></div></div>
+<div class="top">
+  <div class="brand"><b>EcoGuard</b><span>Story map · AGSRT</span></div>
+  <nav class="dots" id="dots" aria-label="Chapters"></nav>
+  <div class="tag">Demonstration scenario · simulated data</div>
+  <nav class="secs" id="secs" aria-label="Sections"></nav>
+  <button class="menu" id="menu" aria-expanded="false" aria-controls="toc">☰ Chapters</button>
+  <i class="bar" id="bar"></i>
+</div>
+<nav class="toc" id="toc" aria-label="All chapters" hidden></nav>
+<main class="wrap">
+  <div class="stage" id="stage">
+    <div id="map" aria-label="3D satellite map of the Savandurga demonstration scenario" role="region"></div>
+    <div class="ov legend" id="legend"></div>
+    <div class="ov clock" id="clock"></div>
+    <button class="ov recenter" id="recenter" hidden>↺ Back to story view</button>
+    <div class="ov banner" id="banner"></div>
+    <div class="ov badge"><span class="north">N</span><span>Demo routes and zones</span></div>
+    <div class="ov card" id="card"></div>
+    <div class="ov phone" id="phone"><div class="screen" id="screen"></div></div>
+    <div class="ov dash" id="dash"></div>
+    <div class="ov scrollhint" id="hint">Scroll to begin ↓</div>
+    <div class="ov foot"><button class="nb" id="prev" aria-label="Previous chapter">‹</button><div class="cl" id="cl"></div><button class="tb" id="play">▶ Play tour</button><button class="tb" id="tilt">2D view</button><button class="nb" id="next" aria-label="Next chapter">›</button></div>
+  </div>
+  <section class="story" id="story"></section>
+</main>
+<script>
+(()=>{
+"use strict";
+const $=s=>document.querySelector(s), NS='http://www.w3.org/2000/svg';
+const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a||{})e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const f1=n=>n.toFixed(1);
+
+function mkPath(c,seg=14){
+  const P=[c[0],...c,c[c.length-1]],S=[];
+  for(let i=1;i<P.length-2;i++){const [a,b,d,e]=[P[i-1],P[i],P[i+1],P[i+2]];
+    for(let s=0;s<seg;s++){const t=s/seg,t2=t*t,t3=t2*t;
+      S.push([0,1].map(k=>.5*(2*b[k]+(-a[k]+d[k])*t+(2*a[k]-5*b[k]+4*d[k]-e[k])*t2+(-a[k]+3*b[k]-3*d[k]+e[k])*t3)))}}
+  S.push(c[c.length-1]);
+  const cum=[0];for(let i=1;i<S.length;i++)cum.push(cum[i-1]+Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
+  const len=cum[cum.length-1];
+  return{S,cum,len,d:'M'+S.map(p=>f1(p[0])+','+f1(p[1])).join('L'),
+    at(u){const L=clamp(u)*len;let lo=0,hi=cum.length-1;while(hi-lo>1){const m=(lo+hi)>>1;cum[m]<L?lo=m:hi=m}
+      const f=(L-cum[lo])/((cum[hi]-cum[lo])||1);return[lerp(S[lo][0],S[hi][0],f),lerp(S[lo][1],S[hi][1],f)]},
+    near(pt){let b=0,bd=1e9;S.forEach((p,i)=>{const d=Math.hypot(p[0]-pt[0],p[1]-pt[1]);if(d<bd){bd=d;b=i}});return cum[b]/len}};
+}
+/* ---------- georeference: world units are 5 m, centred on the hills ---------- */
+const MPU=5,HLAT=12.9196,HLON=77.2930,MLAT=110574,MLON=111320*Math.cos(HLAT*Math.PI/180);
+const ll=([x,y])=>[HLON+(x-340)*MPU/MLON,HLAT-(y-360)*MPU/MLAT];
+const W_=(lat,lon)=>[340+(lon-HLON)*MLON/MPU,360-(lat-HLAT)*MLAT/MPU];
+const BC=[470,540], GW=[548,455], DEV=[505,262], BREACH=[478,313];
+const PICK=[['Nayandahalli',12.9420,77.5210,'05:45'],['Kengeri',12.9081,77.4850,'06:05'],['Kumbalgodu',12.8790,77.4460,'06:20']].map(([n,a,o,tm])=>{const [x,y]=W_(a,o);return{n,x,y,tm}});
+/* approximate road line, replaced by real road geometry if the routing service answers */
+let route=mkPath([[PICK[0].x,PICK[0].y],[PICK[1].x,PICK[1].y],[PICK[2].x,PICK[2].y],W_(12.874,77.400),W_(12.878,77.345),W_(12.900,77.318),BC]);
+const setPickU=()=>PICK.forEach(p=>p.u=route.near([p.x,p.y]));setPickU();
+const trA=mkPath([BC,[490,480],[465,430],[445,385],[430,335]]);
+const trB=mkPath([BC,[420,520],[370,490],[320,450],[285,405],[250,365]]);
+const a45=trA.at(.45), trC=mkPath([a45,[520,385],[575,368],[612,338]]);
+const PERMIT=[[200,320],[600,310],[640,420],[600,520],[520,600],[420,600],[300,540],[205,450]];
+const R1=[[170,230],[600,215],[620,285],[500,295],[430,288],[340,300],[250,318],[180,300]];
+const R2=[[60,330],[190,330],[212,400],[200,520],[150,600],[60,580]];
+const SHADOW=[320,445,88,56];
+const V=[{id:'V-01',tr:trA,tg:.95,g:'A'},{id:'V-02',tr:trA,tg:.6,g:'A'},{id:'V-03',tr:trA,tg:.35,g:'A'},
+         {id:'V-04',tr:trA,tg:.8,g:'B'},{id:'V-05',tr:trB,tg:.6,g:'B'},{id:'V-06',tr:trB,tg:.3,g:'B'}];
+
+/* ---------- 3D map ---------- */
+const svg=$('#map'),LRNG={city:[0,10],route:[1,10],pickups:[1,3],base:[2,10],trails:[5,10],zones:[5,8],shadow:[6,7],gateway:[6,7],mesh:[6,7],links:[6,8],interp:[9,9]};
+const DEM=()=>({type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'Terrain Tiles (AWS Open Data)'});
+/* if the 3D engine cannot start (some previews block it), the rest of the story still runs */
+const NOTE='The 3D map cannot load in this preview. Download the file and open it in Chrome or Edge.';
+let free=false;
+let map,Marker=window.maplibregl&&maplibregl.Marker;
+try{map=new maplibregl.Map({container:'map',interactive:true,scrollZoom:false,maxPitch:75,pixelRatio:Math.min(devicePixelRatio||1,1.5),fadeDuration:150,cooperativeGestures:matchMedia('(max-width:860px)').matches,center:ll([340,360]),zoom:11.5,pitch:35,
+  style:{version:8,sources:{sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community'},dem:DEM(),roads:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:18},places:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:18}},
+    layers:[{id:'bg',type:'background',paint:{'background-color':'#26362c'}},{id:'sat',type:'raster',source:'sat',paint:{'raster-saturation':.12,'raster-contrast':.08}},{id:'roads',type:'raster',source:'roads',paint:{'raster-opacity':.6}},{id:'places',type:'raster',source:'places'}],
+    terrain:{source:'dem',exaggeration:1.6},
+    sky:{'sky-color':'#6FA8DC','horizon-color':'#E8F1F5','fog-color':'#DCE8E4','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.85}}});
+map.addControl(new maplibregl.ScaleControl(),'bottom-left');
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
+['dragstart','zoomstart','rotatestart','pitchstart'].forEach(n=>map.on(n,e=>{if(e.originalEvent){free=true;stop();$('#recenter').hidden=false}}));
+}catch(e){
+  map={on(){},addControl(){},jumpTo(){},resize(){},setLayoutProperty(){}};
+  Marker=class{setLngLat(){return this}addTo(){return this}setOffset(){return this}};
+  $('#map').innerHTML='<div class="err">'+NOTE+'</div>';
+}
+
+/* overlays: queued until the style is ready */
+const queue=[];let ready=false;
+const when=f=>ready?f():queue.push(f);
+setTimeout(()=>{if(!ready&&!$('#map .err'))$('#map').insertAdjacentHTML('beforeend','<div class="err" style="color:#fff;z-index:2;pointer-events:none">'+NOTE+'</div>')},9000);
+map.on('style.load',()=>{$('#map').querySelectorAll('.err').forEach(n=>n.remove());ready=true;queue.splice(0).forEach(f=>f())});
+const groups={},G_=L=>groups[L]||(groups[L]={ids:[],marks:[],on:true});
+const vis=(id,on)=>when(()=>map.setLayoutProperty(id,'visibility',on?'visible':'none'));
+const line=pts=>({type:'Feature',geometry:{type:'LineString',coordinates:pts.map(ll)}});
+const area=pts=>({type:'Feature',geometry:{type:'Polygon',coordinates:[[...pts,pts[0]].map(ll)]}});
+const fc=f=>({type:'FeatureCollection',features:f});
+const last={};let nid=0;
+function setData(id,feats){const d=JSON.stringify(feats);if(last[id]===d)return;last[id]=d;when(()=>map.getSource(id).setData(fc(feats)))}
+function layer(L,feats,type,paint,id){id=id||'o'+(nid++);when(()=>{map.addSource(id,{type:'geojson',data:fc(feats)});
+  map.addLayer({id,type,source:id,paint,layout:type==='line'?{'line-cap':'round','line-join':'round'}:{}})});if(L)G_(L).ids.push(id);return id}
+const fill=(L,pts,c,o)=>layer(L,[area(pts)],'fill',{'fill-color':c,'fill-opacity':o});
+const stroke=(L,paths,c,w,extra,id)=>layer(L,paths.map(line),'line',Object.assign({'line-color':c,'line-width':w},extra),id);
+const ellipse=(cx,cy,rx,ry,f)=>Array.from({length:64},(_,n)=>{const a=n/64*6.2832,q=f?f(a):1;return[cx+rx*q*Math.cos(a),cy+ry*q*Math.sin(a)]});
+
+fill('zones',PERMIT,'#2BE39C',.12);stroke('zones',[[...PERMIT,PERMIT[0]]],'#000',7,{'line-opacity':.45});stroke('zones',[[...PERMIT,PERMIT[0]]],'#2BE39C',3.5);
+[R1,R2].forEach(r=>{fill('zones',r,'#FF5247',.2);stroke('zones',[[...r,r[0]]],'#000',6,{'line-opacity':.45});stroke('zones',[[...r,r[0]]],'#FF5247',3)});
+const sh=ellipse(SHADOW[0],SHADOW[1],SHADOW[2],SHADOW[3]);fill('shadow',sh,'#FFB930',.25);stroke('shadow',[[...sh,sh[0]]],'#FFB930',2,{'line-dasharray':[3,2]});
+const gc=ellipse(GW[0],GW[1],92,92);fill('gateway',gc,'#3DB8FF',.18);stroke('gateway',[[...gc,gc[0]]],'#3DB8FF',2,{'line-dasharray':[2,2]});
+stroke('trails',[trA.S,trB.S,trC.S],'#000',6,{'line-opacity':.55});stroke('trails',[trA.S,trB.S,trC.S],'#fff',2.6,{'line-dasharray':[1,1.8]});
+stroke('route',[route.S],'#fff',8,null,'rtc');stroke('route',[route.S],'#1E90E8',5,null,'rt');
+
+/* markers reuse the original pin drawings */
+function marker(pt,html,L){const d=document.createElement('div');d.className='mk';d.innerHTML=`<svg><g ${L?`data-L="${L}"`:''}>${html}</g></svg>`;
+  const m=new Marker({element:d,anchor:'center'}).setLngLat(ll(pt)).addTo(map),g=d.querySelector('g');g.m=m;g.box=d;if(L)G_(L).marks.push(d);return g}
+const pins={};
+function pin(x,y,L,html,id){const g=marker([x,y],html,L);if(id)pins[id]=g;return g}
+const T=(t,cls,dx=10,dy=4)=>`<text class="pl ${cls||''}" x="${dx}" y="${dy}">${t}</text>`;
+const city=W_(12.962,77.560);
+pin(city[0],city[1],'city',`<text class="pl city" text-anchor="middle">BENGALURU</text>`);
+const peak=t=>`<path d="M-7,6L0,-7L7,6Z" style="fill:#fff;stroke:#000"/>`+T(t,'',11,4);
+pin(250,362,'peak',peak('Karigudda'));pin(430,332,'peak',peak('Billigudda'));
+PICK.forEach(p=>pin(p.x,p.y,'pickups',`<circle r="8" style="fill:var(--route);stroke:#fff;stroke-width:3"/>`+T(p.n+' · '+p.tm,'',13,4)));
+pin(BC[0],BC[1],'base',`<rect x="-10" y="-10" width="20" height="20" rx="4" style="fill:var(--accent);stroke:#fff;stroke-width:3"/><path d="M-5,4L0,-5L5,4Z" style="fill:#fff"/>`+T('Base camp','',15,20));
+pin(GW[0],GW[1],'gateway',`<circle r="8" style="fill:var(--info);stroke:#fff;stroke-width:3"/>`+T('LoRa gateway G-1','',12,4));
+pin(385,258,'zones',T('RESTRICTED · cliff edge','crit',-62,0));
+pin(130,455,'zones',T('RESTRICTED · forest core','crit',-50,0));
+pin(430,578,'zones',T('PERMITTED ZONE','ok',-42,0));
+pin(SHADOW[0]-40,SHADOW[1]+SHADOW[3]+14,'shadow',T('Signal shadow','warn',0,0));
+pin(512,500,'trails',T('Trail A','sm',0,0));pin(350,518,'trails',T('Trail B','sm',-20,12));
+const POI=`<circle r="9" style="fill:#fff;stroke:#111;stroke-width:2"/><path d="M0,-1V4M0,-4v.5" style="stroke:#111;stroke-width:2;stroke-linecap:round"/>`;
+[[trA.at(.3),'Granite outcrop'],[trB.at(.5),'Wild fig grove'],[trC.at(1),'Sunset viewpoint']].forEach(q=>pin(q[0][0],q[0][1],'interp',POI+T(q[1],'',13,4)));
+const breach=pin(BREACH[0],BREACH[1],'breach',`<path d="M-7,-7L7,7M7,-7L-7,7" style="stroke:var(--crit);stroke-width:4;stroke-linecap:round"/>`+T('Geofence breach','crit',12,4));
+
+/* bluetooth mesh */
+const NODES=[BC];for(let n=1;n<=12;n++){const u=n*.056,[x,y]=trB.at(u),[ax,ay]=trB.at(u+.01),d=Math.hypot(ax-x,ay-y)||1;NODES.push([x,y]);if(n%2)NODES.push([x-(ay-y)/d*22,y+(ax-x)/d*22])}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const EDGES=[];NODES.forEach((a,i)=>NODES.forEach((b,j)=>{if(j>i&&dist(a,b)<34)EDGES.push([i,j])}));
+function shortest(src){const D=NODES.map(()=>1e9),P=[],Q=new Set(NODES.keys());D[src]=0;
+  while(Q.size){let m=null;for(const i of Q)if(m===null||D[i]<D[m])m=i;Q.delete(m);
+    for(const[a,b]of EDGES){const n=a===m?b:b===m?a:null;if(n===null||!Q.has(n))continue;const d=D[m]+dist(NODES[m],NODES[n]);if(d<D[n]){D[n]=d;P[n]=m}}}
+  const path=[0];while(path[0]!==src&&P[path[0]]!==undefined)path.unshift(P[path[0]]);return path.map(i=>NODES[i])}
+stroke('mesh',EDGES.map(([a,b])=>[NODES[a],NODES[b]]),'#3DB8FF',1.5,{'line-opacity':.7});
+const meshLine=stroke('mesh',[],'#2BE39C',6);
+NODES.slice(1).forEach(([x,y])=>marker([x,y],'<circle r="3.5" style="fill:var(--info);stroke:#fff"/>','mesh'));
+const links=stroke('links',[],['get','c'],2.2,{'line-dasharray':[2,2]});
+
+/* the three tracking modes */
+const modeIds=[[],[],[]],modeMarks=[];
+const mline=(m,pts,c,w=5,flow=true)=>modeIds[m].push(stroke(null,[pts],c,w,flow?{'line-dasharray':[2,1]}:{}));
+const mpin=(m,x,y,html)=>marker([x,y],html,'mode').setAttribute('data-m',m);
+const lab=(t,x,y,a='middle',cls='')=>`<text class="pl ${cls}" x="${x}" y="${y}" text-anchor="${a}" style="font-size:13px">${t}</text>`;
+const who=c=>`<circle r="12" style="fill:var(${c});stroke:#fff;stroke-width:3"/><circle cy="-3.5" r="3" style="fill:#fff"/><path d="M-5,7q5,-9 10,0z" style="fill:#fff"/>`;
+const mast=c=>`<circle r="17" style="fill:#fff;stroke:var(${c});stroke-width:3"/><path d="M-7,10L0,-6L7,10M-4,4h8" style="fill:none;stroke:#111;stroke-width:2"/><circle cy="-8" r="3" style="fill:var(${c})"/>`;
+/* online */
+const T0=[405,400],OUT=[505,285],NET=[360,300];
+mline(0,[T0,NET,BC],'#2BE39C');mline(0,[OUT,NET],'#2BE39C',3);
+mline(0,[BC,[540,430],OUT],'#FF5247',4);
+mpin(0,...NET,mast('--ok')+lab('Mobile network',0,-25));
+mpin(0,...T0,who('--ok')+lab('Trekker: phone + wearable',18,4,'start'));
+mpin(0,...OUT,who('--warn')+lab('Left permitted area: warned',0,-20,'middle','warn'));
+mpin(0,540,430,lab('Rescue team',10,4,'start','crit'));
+/* offline 1: LoRa */
+const T1=[320,450],G1=[430,335];
+{const c=ellipse(G1[0],G1[1],125,125);modeIds[1].push(fill(null,c,'#3DB8FF',.18),stroke(null,[[...c,c[0]]],'#3DB8FF',2));}
+mline(1,[T1,G1,BC],'#3DB8FF');
+mpin(1,...T1,who('--info')+lab('IoT transmitter',0,28)+lab('(with trekker)',0,43));
+mpin(1,...G1,mast('--info')+lab('LoRa gateway',0,-40)+lab('receives GPS data',0,-25));
+mpin(1,545,420,lab('No mobile network',0,0,'middle','warn'));
+/* offline 2: Bluetooth mesh */
+const HOP=[[300,390],[326,423],[348,455],[376,478],[402,505],[436,518],BC];
+const SIDE=[[352,398],[312,462],[398,447],[355,515],[440,480],[420,550]];
+[[1,0],[2,0],[2,1],[3,2],[4,2],[3,3],[4,3],[5,4],[6,4],[5,5],[4,5]].forEach(([h,o])=>mline(2,[HOP[h],SIDE[o]],'#C3CFC9',1.5,false));
+mline(2,HOP,'#B98CFF',6);
+{const c=ellipse(HOP[0][0],HOP[0][1],42,42);modeIds[2].push(stroke(null,[[...c,c[0]]],'#B98CFF',2,{'line-dasharray':[2,2]}));}
+const node=c=>`<path d="M0,-19L9,-4H-9Z" style="fill:var(--ok)"/><circle r="7" style="fill:var(${c});stroke:var(--panel);stroke-width:2"/>`;
+SIDE.forEach(q=>mpin(2,...q,node('--idle')));
+HOP.slice(1,-1).forEach(q=>mpin(2,...q,node('--bt')));
+mpin(2,...HOP[0],who('--bt')+lab('Trekker',0,-37)+lab('10 m Bluetooth range',0,-22));
+mpin(2,370,440,lab('Nodes on trees, every 10 m',30,-22,'start'));
+mpin(2,376,478,lab('Shortest path',-16,20,'end'));
+mpin(2,...BC,lab('receives GPS location',0,34));
+
+const MODES=[
+  {c:'--ok',title:'Online mode',steps:['Phone and wearable stay connected','Base camp tracks the position through the network','Trekker is warned on moving out of the permitted location','Base camp sends the rescue team']},
+  {c:'--info',title:'Offline option 1: LoRa',steps:['IoT transmitter sends the live location','LoRa gateway receives the GPS data','Gateway sends it to base camp','Base camp receiver gets the GPS location']},
+  {c:'--bt',title:'Offline option 2: Bluetooth mesh',steps:['No network, so data goes by Bluetooth (10 m range)','Nodes on trees every 10 m form an offline mesh','Shortest path algorithm selects the nodes','Base camp receives the GPS location']}];
+function showMode(n){
+  card.classList.remove('modec');
+  const m=MODES[n];svg.classList.toggle('modeon',!!m);[0,1,2].forEach(k=>{svg.classList.toggle('m'+k,k===n);modeIds[k].forEach(id=>vis(id,k===n))});
+  card.classList.toggle('modec',!!m);legend.style.display=m?'none':'';
+  if(!m)return;card.style.setProperty('--mc',`var(${m.c})`);
+  card.innerHTML=`<h4>${m.title}</h4><ol class="msteps">${m.steps.map(x=>`<li>${x}</li>`).join('')}</ol>`;card.classList.add('on');
+}
+
+/* heritage isochrones */
+const SPOT=trA.at(.74);
+const isoR=(r,a)=>r*(1+.2*Math.sin(3*a+1)+.11*Math.cos(5*a));
+const histIds=[];
+[[82,.20,'5 min'],[54,.28,'3 min'],[27,.45,'1 min']].forEach(([r,o,t])=>{const p=ellipse(SPOT[0],SPOT[1],1,1,a=>isoR(r,a));
+  histIds.push(fill(null,p,'#B98CFF',o),stroke(null,[[...p,p[0]]],'#E2CCFF',2,{'line-dasharray':[3,2]}));
+  marker([SPOT[0],SPOT[1]-isoR(r,-1.5708)],`<text class="pl" text-anchor="middle" y="-3">${t} walk</text>`,'mode').setAttribute('data-h',1)});
+marker(SPOT,`<path d="M-11,9V-7h4v4h5v-4h4v4h5v-4h4V9Z" style="fill:var(--bt);stroke:#fff;stroke-width:2"/><text class="pl" x="16" y="4">Old fort wall</text>`,'mode').setAttribute('data-h',1);
+const hikerG=marker(trA.at(0),`<circle class="pr" r="9" style="fill:none;stroke:var(--ok);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:ping 2s ease-out infinite"/><circle r="8" style="fill:var(--ok);stroke:#fff;stroke-width:3"/><text class="pl" x="13" y="4">Trekker V-02</text>`,'mode');
+hikerG.setAttribute('data-h',1);
+let zone=0;
+function renderHist(){
+  const q=trA.at(.74*clamp(S.r/.72)),dx=q[0]-SPOT[0],dy=q[1]-SPOT[1],d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+  hikerG.m.setLngLat(ll(q));
+  zone=d<=isoR(27,a)?2:d<=isoR(82,a)?1:0;
+  const st=$('#h-st');if(st)st.textContent=['Approaching','Nearby: alert sent','Entered: history opened'][zone];
+}
+
+/* dynamic markers */
+const mk=html=>{const g=marker(BC,html);g.classList.add('hm2');g.style.transition='opacity .4s';return g};
+const busG=mk(`<circle r="16" class="pr" style="fill:none;stroke:var(--info);stroke-width:2"/><g class="bd"><rect x="-17" y="-9" width="34" height="18" rx="5" style="fill:var(--info);stroke:#fff;stroke-width:2.5"/><rect x="-11" y="-5" width="6" height="4" style="fill:#fff"/><rect x="-2" y="-5" width="6" height="4" style="fill:#fff"/><rect x="7" y="-5" width="5" height="4" style="fill:#fff"/></g>`+`<text class="pl" x="0" y="-18" text-anchor="middle">Bus EG-1</text>`);
+const visG=V.map(v=>mk(`<circle class="pr" r="8"/><circle class="dot2" r="8"/><text class="pl vl" x="12" y="4">${v.id}</text>`));
+const ghostG=mk(`<circle r="9" style="fill:none;stroke:var(--idle);stroke-width:2;stroke-dasharray:3 3"/><text class="pl" x="13" y="4" id="gtx"></text>`);
+const rescueG=mk(`<circle r="11" style="fill:#fff;stroke:var(--crit);stroke-width:2.5"/><path d="M0,-6V6M-6,0H6" style="stroke:var(--crit);stroke-width:3"/><text class="pl" x="14" y="4">Rescue R-1</text>`);
+[busG,ghostG,rescueG].forEach(g=>g.style.opacity=0);
+
+/* real road geometry for the bus, with the approximate line as fallback */
+fetch('https://router.project-osrm.org/route/v1/driving/'+[...PICK.map(p=>[p.x,p.y]),BC].map(p=>ll(p).join(',')).join(';')+'?overview=full&geometries=geojson')
+  .then(r=>r.json()).then(j=>{const pts=j.routes[0].geometry.coordinates.map(([o,a])=>W_(a,o));
+    route=mkPath([...pts,BC],2);setPickU();setData('rtc',[line(route.S)]);setData('rt',[line(route.S)])}).catch(()=>{});
+
+/* ---------- simulation (everything is a pure function of t = chapter index + progress) ---------- */
+const KN=[[2,345],[3,440],[4,485],[5,530],[6,630],[7,675],[8,710],[9,740],[10,780],[11,870]];
+function clockMin(t){if(t<2)return null;for(let i=1;i<KN.length;i++)if(t<=KN[i][0])return lerp(KN[i-1][1],KN[i][1],(t-KN[i-1][0])/(KN[i][0]-KN[i-1][0]));return 870}
+const hhmm=m=>{m=Math.round(m);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const busS=t=>clamp((t-2.05)/.9);
+const busPos=t=>route.at(busS(t));
+function uOf(k,t){if(t<5)return 0;const go=ease(clamp((t-5-.05*k)/.8)),back=ease(clamp((t-10.1-.04*k)/.78));
+  let u=V[k].tg*go*(1-back);if(t>6.2&&t<10.1)u+=.03*Math.sin(t*2.2+k*1.7)*go;return clamp(u)}
+const devAmt=t=>ease(clamp((t-7.1)/.4))*(1-ease(clamp((t-7.75)/.3)));
+function posOf(k,t){let [x,y]=V[k].tr.at(uOf(k,t));if(k===3){const d=devAmt(t);x=lerp(x,DEV[0],d);y=lerp(y,DEV[1],d)}return[x,y]}
+function status(k,t){
+  if(t<4.7)return'pre';
+  if(k===1&&t>=7.65&&t<8.5)return'sos';
+  if(k===3&&t>=7.1&&t<7.85)return'warn';
+  if(k===4){if(t>=6.3&&t<6.6)return'off';if(t>=6.6&&t<7.35)return'mesh'}
+  if(k===2&&t>=6.3&&t<7.1)return'gw';
+  return'live'}
+const STX={pre:['Awaiting device','pre'],live:['Live','live'],gw:['Via LoRa','gw'],mesh:['Via Bluetooth mesh','gw'],off:['No network','off'],lost:['No signal','pre'],sync:['Synced','sync'],warn:['Geofence breach','warn'],sos:['SOS','sos']};
+const lastSeen=()=>hhmm(clockMin(6.65));
+
+/* ---------- chapters ---------- */
+const CH=[
+ {t:'Destination discovery',h:'Two granite hills, one trek',len:1.1,
+  b:'Savandurga rises to about 1,226 m on the plains west of Bengaluru. Its twin hills, Karigudda and Billigudda, draw trekkers every weekend. EcoGuard keeps them safe from first booking to last check-out.',
+  map:'Slow zoom from the regional view into the hills',pop:'Destination facts card'},
+ {t:'Ticket booking',h:'Book once, travel and trek on one ID',len:1.6,
+  b:'A visitor picks a date, group size and pickup point, pays, and gets a message + ID on the app. The ticket carries what base camp needs to verify the group.',
+  map:'Flies to Bengaluru; three pickup points drop in',pop:'Phone: booking, message + ID, ticket'},
+ {t:'Bus pickup & transport',h:'The bus is on its way',len:1.7,
+  b:'The bus follows the demonstration route from Nayandahalli through Kengeri and Kumbalgodu to base camp. Visitors and base camp see the same progress.',
+  map:'Camera follows the animated bus along the route',pop:'Trip card: clock, distance left, boarding status'},
+ {t:'Base camp arrival',h:'Verified, briefed, grouped',len:1.5,
+  b:'Staff verify each ticket by visitor ID, register the group and run the safety briefing. Every visitor is allocated to a trekking group with a guide.',
+  map:'Zooms to base camp; visitors appear as they check in',pop:'Phone: ticket verified, safety briefing, group allocation'},
+ {t:'App & IoT allocation',h:'Install, consent, wear',len:1.5,
+  b:'Visitors install the app, agree to tracking and receive a wearable linked to their visitor ID. Consent decides what is shared and when.',
+  map:'Holds on base camp; dots turn from grey to green as devices link',pop:'Phone: install, consent, device link. Wearable card'},
+ {t:'Trekking journey',h:'Six trekkers on two trails',len:1.5,
+  b:'Visitors set off on the marked trails. Green is the permitted zone; red hatching is closed. Routes here are illustrative demonstration trails, not officially approved ones.',
+  map:'Pulls back to trails, permitted and restricted zones; dots walk uphill',pop:'Legend for zones and trails',from:0,to:.6},
+ {t:'Heritage zones',h:'Walk near, and the hill tells its story',len:2.4,base:5,from:.6,to:1,hist:true,
+  b:'An isochrone is drawn around a historic spot as a geofence, based on walking time. When a trekker comes nearby they get an alert, and when they enter, a popup shows the history of that area with our historical data analysis. All history and figures here are sample data.',
+  map:'Walking-time zones of 5, 3 and 1 minute appear; a trekker walks into them',pop:'Phone: nearby alert, then area history and data analysis'},
+ {t:'Online mode',h:'Online mode: through the network',len:1.6,base:6,from:0,to:.3,mode:0,
+  b:'In online mode, phone and wearable stay connected, so base camp can track the position and warn trekkers if they move out of the permitted location. Then base camp sends the rescue team (through network).',
+  map:'On the same map: trekker → network → base camp → rescue team',pop:'Online mode, step by step'},
+ {t:'Offline mode · option 1: LoRa',h:'Offline option 1: LoRa gateway',len:1.6,base:6,from:.3,to:.6,mode:1,
+  b:'In offline mode (option 1), the IoT based transmitter used by trekkers transmits their live location to the LoRa gateway. The gateway receives the data (GPS location) and sends it to base camp, which is the receiver, waiting for the GPS location.',
+  map:'On the same map: IoT transmitter → LoRa gateway → base camp',pop:'Offline option 1, step by step'},
+ {t:'Offline mode · option 2: Bluetooth mesh',h:'Offline option 2: Bluetooth mesh',len:1.8,base:6,from:.6,to:1,mode:2,
+  b:'In offline mode (option 2), when there is no network, Bluetooth protocols transmit the data. Bluetooth has a range of 10 m, so Bluetooth nodes are attached to trees at every 10 m radius to form an offline network mesh. Trekkers send their position through this network, a shortest path algorithm selects the nodes, and base camp receives the GPS location.',
+  map:'On the same map: wearable → tree nodes on the shortest path → base camp',pop:'Offline option 2, step by step'},
+ {t:'Geofencing & alerts',h:'A step off the trail, a message back',len:1.8,
+  b:'When V-04 crosses the geofence, the phone and wearable warn the visitor, even offline, and base camp is alerted through the network, LoRa or the Bluetooth mesh. Later V-02 presses SOS and a rescue team moves out from base camp.',
+  map:'Breach marker, red alert ring, rescue team heads to V-02',pop:'Phone: warning, then SOS sent. Alert banner at the top'},
+ {t:'Command dashboard',h:'Everyone, one screen',len:1.3,
+  b:'Operators see positions, group status, device connectivity and open incidents together. Figures are simulated and follow the map.',
+  map:'Map slides left to share the screen',pop:'Dashboard: counts, visitor table, incident feed'},
+ {t:'Digital tourism',h:'Reach the rock, learn the place',len:1.3,
+  b:'Points along the trail open short stories about wildlife, rock and viewpoints when a trekker reaches them. Content shown is sample text.',
+  map:'Story points and a viewpoint appear on the trails',pop:'Phone: nearby alert, then interpretation card'},
+ {t:'Trip completion',h:'Back to base camp, checked out',len:1.4,
+  b:'Visitors walk back, hand in their wearables and check out. The app shows a short trip summary. Figures are samples.',
+  map:'Visitors walk downhill to base camp',pop:'Trip summary card and phone check-out'}
+];
+
+/* ---------- app screens ---------- */
+const SB=`<div class="sb"><span>06:30</span><span>▂▄▆ 5G</span></div>`;
+const HD=(a,b,c)=>`<div class="ah"><small>${a}</small><b>${b}</b><span>${c}</span></div>`;
+const SCR={
+ book:()=>SB+HD('EcoGuard treks','Savandurga trek','Karigudda · Billigudda')+`<div class="ab"><label>Date</label><div class="fld">Sat, 19 Dec 2026</div><label>Trekkers</label><div class="fld stp"><i>−</i><b>3</b><i>+</i></div><label>Pickup point</label><div class="chips"><span>Nayandahalli</span><span class="sel">Kengeri · 06:05</span><span>Kumbalgodu</span></div><div class="tot"><span>3 × ₹1,250</span><b>₹3,750</b></div><div class="abtn">Pay ₹3,750</div><div class="note">Sample screen · no real payment</div></div>`,
+ paid:()=>SB+`<div class="cen"><div class="ring">✓</div><h3>Payment received</h3><p>₹3,750 paid by UPI</p><div class="rows"><div><span>Booking ID</span><b>EG-1219-0042</b></div><div><span>Visitor IDs</span><b>V-01 · V-02 · V-03</b></div><div><span>Trekkers</span><b>3</b></div></div><div class="note">Message with your ID received in the app · sample</div></div>`,
+ ticket:()=>SB+HD('Your ticket','Sat 19 Dec · Group A','Savandurga base camp')+`<div class="cen" style="padding-top:14px"><div class="chk" style="width:100%"><i>✓</i><span>Booking confirmed</span></div><div class="rows"><div><span>Booking</span><b>EG-1219-0042</b></div><div><span>Visitor IDs</span><b>V-01 · V-02 · V-03</b></div><div><span>Pickup</span><b>Kengeri · 06:05</b></div><div><span>Trekkers</span><b>3</b></div></div><div class="note">Show your ID at base camp</div></div>`,
+ verify:()=>SB+HD('Base camp gate','Verify ticket','Staff check-in')+`<div class="cen" style="padding-top:12px"><div class="fld" style="width:100%">Booking ID · EG-1219-0042</div><div class="chk" style="width:100%"><i style="animation-delay:.9s">✓</i><span>Ticket verified</span></div><div class="rows"><div><span>Group</span><b>A · 3 trekkers</b></div><div><span>Arrived</span><b>07:20</b></div></div></div>`,
+ brief:()=>SB+HD('Safety briefing','Before you climb','Tap each item')+`<div class="ab">${['Stay on the marked trail','Keep the wearable on at all times','Hold SOS for 3 seconds in an emergency','Carry 2 litres of water'].map((s,i)=>`<div class="chk"><i style="animation-delay:${.4+i*.6}s">✓</i><span>${s}</span></div>`).join('')}<div class="abtn" style="margin-top:6px">I understand</div></div>`,
+ group:()=>SB+HD('Group allocation','Group A','Guide G-02 · slot 08:15')+`<div class="ab"><label>Trail</label><div class="fld">Billigudda trail (Trail A)</div><label>Members</label>${['V-01','V-02','V-03'].map(v=>`<div class="fld stp"><b>${v}</b><span>Registered ✓</span></div>`).join('')}<div class="abtn">Continue to app set-up</div></div>`,
+ install:()=>SB+`<div class="cen"><div class="ring" style="border-radius:16px;background:#12724F;font-size:22px;font-family:var(--f-display)">EG</div><h3>EcoGuard Trek</h3><p>Installing app…</p><div class="prog" style="width:100%"><i></i></div><div class="rows"><div><span>Size</span><b>38 MB</b></div><div><span>Works offline</span><b>Yes</b></div></div><div class="note">Sample installation flow</div></div>`,
+ consent:()=>SB+HD('Tracking consent','Your safety, your choice','Change anytime')+`<div class="ab">${['Share live location on the trek','Record my track when offline','Share emergency contact with base camp'].map(s=>`<div class="tg"><span>${s}</span><div class="sw2"></div></div>`).join('')}<div class="abtn" style="margin-top:10px">I agree</div></div>`,
+ link:()=>SB+HD('Wearable','Device linked','Illustrative device')+`<div class="cen" style="padding-top:20px"><div class="ring" style="width:84px;height:84px;border-radius:24px">⌚</div><h3>EG-W03 ↔ V-03</h3><p>Group A · Billigudda trail</p><div class="rows"><div><span>Battery</span><b>96%</b></div><div><span>Position fix</span><b>Ready</b></div><div><span>SOS button</span><b>Tested</b></div></div></div>`,
+ ontrail:()=>SB+HD('On the trail','Billigudda route','Group A')+`<div class="ab"><div class="alertbox" style="background:#1B9A6C;margin:0"><b>You are on the permitted route</b>Next checkpoint in 650 m</div><div class="fld stp"><span>Battery</span><b>93%</b></div><div class="fld stp"><span>Base camp link</span><b>Live</b></div></div>`,
+ warn:()=>SB+`<div class="alertbox"><b>⚠ Leaving the permitted area</b>You are 18 m outside the trail. Turn back now. Phone and wearable are vibrating.</div><div class="ab"><div class="abtn">Show me the way back</div><div class="note">Base camp has been told (connected)</div></div>`,
+ sos:()=>SB+`<div class="alertbox red"><b>SOS sent</b>Base camp has your location.</div><div class="cen" style="padding-top:6px"><h3>Rescue team R-1 on the way</h3><p>Estimated arrival 8 min</p><div class="prog" style="width:100%"><i style="animation-duration:6s;background:#D0392E"></i></div><div class="abtn ghost" style="width:100%">Call base camp</div></div>`,
+ near:()=>SB+HD('Interpretation point','You are here','Found by GPS')+`<div class="cen"><div class="ring">i</div><h3>Granite outcrop</h3><p>A short story about this spot is ready.</p><div class="abtn" style="width:100%">Read the story</div></div>`,
+ info:()=>SB+HD('Point 1 · Sample content','Granite outcrop','Elevation about 1,050 m')+`<div class="ab"><div class="chips"><span class="sel">Wildlife</span><span>Rock</span><span>Viewpoint</span></div><div class="fld">Bare granite sheds heat fast. Look for lichens, rock agama lizards and, high up, soaring raptors.</div><div class="fld stp"><span>Next: Sunset viewpoint</span><b>640 m</b></div><div class="note">Sample interpretation text</div></div>`,
+ hnear:()=>SB+HD('Heritage alert','You are nearby','Within 5 minutes walk')+`<div class="cen"><div class="ring">!</div><h3>Old fort wall</h3><p>A historic area is ahead. Its story opens when you enter.</p></div>`,
+ hist:()=>SB+HD('You entered a heritage zone','Old fort wall','Sample data for proposal')+`<div class="ab" style="gap:6px;padding-top:9px"><label>History</label><div>A hill lookout wall from the 16th century, used to watch the valley routes (sample text).</div><label>Visitors by season</label><div class="bars">${[['Jan–Mar',72],['Apr–Jun',38],['Jul–Sep',54],['Oct–Dec',100]].map(([m,v])=>`<div><i style="height:${v*.5}px"></i><span>${m}</span></div>`).join('')}</div><label>Past 5 years · analysis</label><div class="mini"><div><b>18,400</b><small>visitors</small></div><div><b>10–11 am</b><small>busiest hour</small></div><div><b>14</b><small>slip incidents</small></div><div><b>9 of 14</b><small>in monsoon</small></div></div><div class="fld"><b>Advice:</b> rocks are slippery after rain. Stay behind the railing.</div></div>`,
+ checkout:()=>SB+`<div class="cen"><div class="ring">✓</div><h3>Checked out</h3><p>Device EG-W03 returned</p><div class="rows"><div><span>Check-out</span><b>13:40</b></div><div><span>Distance</span><b>5.4 km</b></div><div><span>Zone breaches</span><b>0</b></div></div><div class="stars">★★★★★</div><div class="note">Sample trip summary</div></div>`
+};
+function phoneScr(i,p){
+  if(i===1)return p<.34?'book':p<.67?'paid':'ticket';
+  if(i===3)return p<.34?'verify':p<.67?'brief':'group';
+  if(i===4)return p<.34?'install':p<.67?'consent':'link';
+  if(i===7)return p<.12?'ontrail':p<.6?'warn':'sos';
+  if(i===9)return p<.45?'near':'info';
+  if(i===10)return p>.3?'checkout':null;
+  return null}
+
+/* ---------- cards ---------- */
+const CARD={
+ 0:()=>`<h4>Savandurga</h4><div class="kv"><span>Hills</span><b>Karigudda · Billigudda</b></div><div class="kv"><span>Summit</span><b>≈ 1,226 m</b></div><div class="kv"><span>From Bengaluru</span><b>≈ 60 km west</b></div><div class="kv"><span>Position</span><b>12.92° N 77.29° E</b></div>`,
+ 2:()=>`<h4>Bus EG-1 · Savandurga</h4><div class="kv"><span>Time</span><b id="c-time">05:45</b></div><div class="kv"><span>Distance left</span><b id="c-km">45 km</b></div><div class="kv"><span>Boarded</span><b id="c-board">0 of 3 stops</b></div><div class="kv"><span>Next stop</span><b id="c-next">Kengeri 06:05</b></div>`,
+ 4:()=>`<h4>Wearable EG-W03</h4><svg viewBox="0 0 220 90" width="100%" style="display:block;margin:2px 0 8px"><rect x="10" y="34" width="200" height="22" rx="11" style="fill:var(--panel2);stroke:var(--line)"/><rect x="78" y="14" width="64" height="62" rx="16" style="fill:var(--ink)"/><circle cx="110" cy="38" r="8" style="fill:var(--ok)"><animate attributeName="opacity" values="1;.3;1" dur="1.6s" repeatCount="indefinite"/></circle><rect x="94" y="56" width="32" height="8" rx="4" style="fill:var(--crit)"/></svg><div class="kv"><span>Linked to</span><b>V-03</b></div><div class="kv"><span>Carries</span><b>position · SOS · local log</b></div><div class="kv"><span>Status</span><b>Illustrative device</b></div>`,
+ 10:()=>`<h4>Trip summary · Group A</h4><div class="kv"><span>Back at base camp</span><b id="c-ret">0 of 6</b></div><div class="kv"><span>Distance</span><b>5.4 km</b></div><div class="kv"><span>Time on trail</span><b>4 h 50 min</b></div><div class="kv"><span>Wearables returned</span><b id="c-dev">0 of 6</b></div>`
+};
+
+/* ---------- DOM: story, dots, legend, dash ---------- */
+const story=$('#story'),dotsEl=$('#dots'),stage=$('#stage'),phone=$('#phone'),screen=$('#screen'),card=$('#card'),dash=$('#dash'),banner=$('#banner'),clockEl=$('#clock'),legend=$('#legend');
+story.innerHTML=CH.map((c,i)=>`<article class="chap" data-i="${i}" style="--len:${c.len}"><div class="ccard"><div class="meta"><span class="num">${String(i+1).padStart(2,'0')}</span><span>${c.t}</span></div><h2>${c.h}</h2><p>${c.b}</p><dl class="os"><dt>Map</dt><dd>${c.map}</dd><dt>Pops up</dt><dd>${c.pop}</dd></dl></div></article>`).join('')+'<div class="endpad"></div>';
+const secs=[...story.querySelectorAll('.chap')];
+let base=0;CH.forEach(c=>{if(c.base===undefined)c.base=base;base=c.base+1});
+CH.forEach((c,i)=>{const b=document.createElement('button');b.className='dot';b.title=String(i+1).padStart(2,'0')+' '+c.t;b.setAttribute('aria-label','Chapter '+(i+1)+': '+c.t);b.onclick=()=>go(i);dotsEl.appendChild(b)});
+const dots=[...dotsEl.children];
+const SECTIONS=[['Overview',0],['Booking & travel',1],['Base camp',3],['The trek',5],['Connectivity',7],['Safety',10],['Experience',12]];
+const secBtns=SECTIONS.map(([n,c])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{stop();go(c)};$('#secs').appendChild(b);return b});
+const LG=[['route','route','Bus route'],['pickups','pin','Pickup point'],['base','base','Base camp'],['trails','trail','Demo trail'],['zones','permit','Permitted zone'],['zones','restrict','Restricted zone'],['shadow','shadow','Signal shadow'],['gateway','gw','LoRa gateway'],['mesh','mesh','Bluetooth tree node'],['interp','poi','Story point']];
+dash.innerHTML=`<div class="dh"><b>Command dashboard</b><span>Savandurga demo · simulated data</span><span class="lv">● LIVE (simulated)</span></div><div class="kpis"><div class="kpi"><small>On trail</small><b id="k0">0</b></div><div class="kpi"><small>Groups</small><b>2</b></div><div class="kpi"><small>Devices online</small><b id="k2">0/6</b></div><div class="kpi" id="k3w"><small>Open incidents</small><b id="k3">0</b></div></div><table><thead><tr><th>ID</th><th class="hm">Group</th><th>Status</th><th class="hm">Battery</th><th>Last update</th></tr></thead><tbody id="dtb"></tbody></table><h5>Incidents</h5><div id="dinc"></div>`;
+function renderDash(t){
+  let on=0,online=0;const rows=V.map((v,k)=>{const st=status(k,t),[lb,cls]=STX[st],u=uOf(k,t);
+    if(u>.02)on++;if(st!=='lost'&&st!=='off'&&st!=='pre')online++;
+    const bat=Math.max(20,Math.round(96-Math.max(0,t-4.5)*2.2-k*1.5));
+    const ls=st==='lost'?lastSeen():st==='off'?'recording':st==='pre'?'—':'just now';
+    return`<tr><td><b>${v.id}</b></td><td class="hm">${v.g==='A'?'A · Trail A':'B · Trail '+(k<4?'A':'B')}</td><td><span class="pill" style="--c:var(--${{pre:'idle',live:'ok',sync:'ok',gw:'info',off:'warn',warn:'warn',sos:'crit'}[cls]||'idle'})">${st==='lost'?'No signal':lb}</span></td><td class="hm">${bat}%</td><td>${ls}</td></tr>`}).join('');
+  $('#dtb').innerHTML=rows;
+  const inc=[];const P=(c,l)=>`<span class="pill" style="--c:var(--${c})">${l}</span>`;
+  if(t>=7.65)inc.push(`<div class="inc"><b>INC-103</b>SOS · V-02 ${t<8?P('crit','Rescue en route'):t<8.5?P('warn','Team on scene'):P('ok','Resolved')}</div>`);
+  if(t>=7.1)inc.push(`<div class="inc"><b>INC-102</b>Geofence breach · V-04 ${t<7.85?P('warn','Warning sent'):P('ok','Back on trail')}</div>`);
+  if(t>=6.3)inc.push(`<div class="inc"><b>INC-101</b>Network lost · V-05 ${t<6.6?P('warn','Searching'):t<7.35?P('info','Via Bluetooth mesh'):P('ok','Back online')}</div>`);
+  $('#dinc').innerHTML=inc.join('')||'<div class="inc">No incidents</div>';
+  const open=(t>=7.65&&t<8.5?1:0)+(t>=7.1&&t<7.85?1:0)+(t>=6.3&&t<7.35?1:0);
+  $('#k0').textContent=on;$('#k2').textContent=online+'/6';$('#k3').textContent=open;$('#k3w').classList.toggle('bad',open>0);
+}
+
+/* ---------- state, camera, layers ---------- */
+const S={c:0,i:0,p:0,t:0.3,mobile:false};
+let lastI=-1,lastScr=null,lastDash=0,cam=null,flat=false,orbit=0;
+function camT(i,p,t){const e=ease(p),C=(pt,zoom,pitch,bearing)=>({pt,zoom,pitch,bearing});
+  if(CH[S.c].hist)return C(SPOT,15.9,58,-20+p*25);
+  switch(i){
+    case 0:return C([340,360],lerp(11.8,14.6,e),lerp(40,70,e),lerp(-10,55,e)+orbit);
+    case 1:return C([(PICK[0].x+PICK[2].x)/2,(PICK[0].y+PICK[2].y)/2],11.7,45,-10);
+    case 2:return C(busPos(t),13.2,62,-80);
+    case 3:return C(BC,15.8,62,-35+p*20);
+    case 4:return C(BC,16.3,55,-15+p*20);
+    case 5:return C([400,430],15.1,66,-25+p*35);
+    case 6:return C([410,430],15,48,0);
+    case 7:return C([420,370],15.2,58,-15+p*20);
+    case 8:return C([410,430],14.8,45,0);
+    case 9:return C([440,400],15.4,64,15+p*30);
+    default:return C([450,450],15.1,60,-10-p*25)}}
+function applyChapter(c){
+  const i=CH[c].base;
+  [...$('#toc').children].forEach((b,k)=>b.classList.toggle('on',k===c));
+  secs.forEach((s,k)=>s.classList.toggle('on',k===c));
+  const sec=SECTIONS.reduce((n,x,k)=>c>=x[1]?k:n,0);secBtns.forEach((b,k)=>b.classList.toggle('on',k===sec));
+  const nav=$('#secs'),bt=secBtns[sec];nav.scrollLeft=bt.offsetLeft-nav.offsetLeft-20;
+  dots.forEach((d,k)=>{d.classList.toggle('on',k===c);d.classList.toggle('done',k<c)});
+  Object.entries(groups).forEach(([L,g])=>{const r=LRNG[L];if(!r||L==='mesh')return;const on=i>=r[0]&&i<=r[1];
+    g.ids.forEach(id=>vis(id,on));g.marks.forEach(d=>d.classList.toggle('off',!on))});
+  legend.innerHTML=LG.filter(l=>i>=LRNG[l[0]][0]&&i<=LRNG[l[0]][1]).map(l=>`<div class="lg"><span class="sw ${l[1]}"></span>${l[2]}</div>`).join('');
+  $('#cl').innerHTML=`<b>${String(c+1).padStart(2,'0')} / ${CH.length}</b> · ${CH[c].t}`;
+  $('#prev').disabled=c===0;$('#next').disabled=c===CH.length-1;
+  dash.classList.toggle('on',i===8);
+  const cd=CARD[i];if(cd){card.innerHTML=cd();card.classList.add('on')}else card.classList.remove('on');
+  showMode(CH[c].mode);
+  const hz=!!CH[c].hist;svg.classList.toggle('hist',hz);histIds.forEach(id=>vis(id,hz));
+  if(hz){svg.classList.add('modeon');legend.style.display='none';
+    card.innerHTML='<h4>Heritage geofence</h4><div class="kv"><span>Outer zones · 5 and 3 min</span><b>nearby alert</b></div><div class="kv"><span>Inner zone · 1 min</span><b>history popup</b></div><div class="kv"><span>Trekker V-02</span><b id="h-st">Approaching</b></div>';card.classList.add('on')}
+}
+
+function render(){
+  const{i,p,t}=S;
+  if(S.c!==lastI){applyChapter(S.c);lastI=S.c;recenter();try{history.replaceState(null,'','#chapter-'+(S.c+1))}catch(e){}}
+  if(!RM&&i===0&&p<.1)orbit+=.04;
+  const tg=camT(i,p,t),w=svg.clientWidth,to=ll(tg.pt);
+  const right=S.mobile?0:i===8?Math.min(580,w*.62):[1,3,4,7,9,10].includes(i)||CH[S.c].hist?250:0;
+  const goal={lon:to[0],lat:to[1],zoom:tg.zoom-(S.mobile?.9:0),pitch:flat?0:tg.pitch,bearing:flat?0:tg.bearing,right};
+  const now=performance.now(),ease_k=1-Math.exp(-Math.min(1,(now-(render.at||now))/1000)*3.6);render.at=now;
+  if(!cam||RM)cam=Object.assign({},goal);else for(const k in goal){let d=goal[k]-cam[k];if(k==='bearing')d=((d+540)%360)-180;cam[k]+=d*ease_k}
+  const sig=[cam.lon.toFixed(6),cam.lat.toFixed(6),cam.zoom.toFixed(3),cam.pitch.toFixed(1),cam.bearing.toFixed(1),cam.right|0].join();
+  if(!free&&sig!==render.sig){render.sig=sig;map.jumpTo({center:[cam.lon,cam.lat],zoom:cam.zoom,pitch:cam.pitch,bearing:cam.bearing,padding:{right:cam.right,left:0,top:0,bottom:0}})}
+  const sc=(g,x,y,ex=[0,0])=>{g.m.setLngLat(ll([x,y]));g.m.setOffset(ex)};
+
+  /* bus */
+  const s=busS(t),bp=route.at(s),bq=route.at(Math.min(1,s+.002));
+  sc(busG,bp[0],bp[1]);busG.querySelector('.bd').setAttribute('transform',`rotate(${(Math.atan2(bq[1]-bp[1],bq[0]-bp[0])*180/Math.PI-cam.bearing).toFixed(1)})`);
+  busG.style.opacity=t<1.5?0:t<3.7?1:clamp((4-t)/.3);
+
+  /* visitors */
+  const lf=[];
+  V.forEach((v,kk)=>{const o=visG[kk],st=status(kk,t),uu=uOf(kk,t),[x,y]=posOf(kk,t);
+    const jr=(1-clamp(uu*12))*26;
+    sc(o,x,y,[Math.cos(kk*1.05+.4)*jr,Math.sin(kk*1.05+.4)*jr]);
+    o.style.opacity=st==='lost'?0:clamp((t-(3.85+.07*kk))/.2);
+    if(o._st!==st){o.setAttribute('class','vis hm2 s-'+st);o._st=st;
+      o.querySelector('.vl').textContent=v.id+({gw:' · LoRa',mesh:' · mesh',off:' · no network',sync:' · synced',warn:' · breach',sos:' · SOS'}[st]||'')}
+    o.querySelector('.vl').style.display=uu<.02?'none':'';
+    if((st==='live'||st==='sync'||st==='warn'||st==='sos'||st==='gw')&&uu>.02){const f=line([[x,y],st==='gw'?GW:BC]);f.properties={c:st==='gw'?'#3DB8FF':'#2BE39C'};lf.push(f)}
+  });
+  if(status(2,t)==='gw'){const f=line([GW,BC]);f.properties={c:'#3DB8FF'};lf.push(f)}
+  setData(links,svg.classList.contains('modeon')?[]:lf);
+  if(status(4,t)==='mesh'){const v=posOf(4,t);let n=1;NODES.forEach((q,j)=>{if(j&&dist(q,v)<dist(NODES[n],v))n=j});setData(meshLine,[line([v,...shortest(n)])])}else setData(meshLine,[]);
+  const gp=posOf(4,6.65);sc(ghostG,gp[0],gp[1]);const lost=status(4,t)==='lost';ghostG.style.opacity=lost?1:0;
+  if(lost)ghostG.querySelector('#gtx').textContent='V-05 · last seen '+lastSeen();
+  const rq=ease(clamp((t-7.7)/.3)),vp=posOf(1,t);sc(rescueG,lerp(BC[0],vp[0],rq),lerp(BC[1],vp[1],rq));
+  rescueG.style.opacity=t<7.7?0:t<9?1:clamp((9.1-t)/.1);
+  breach.box.classList.toggle('off',status(3,t)!=='warn');
+  const meshOn=t>=6.6&&t<9&&i>=6&&i<=7&&!svg.classList.contains('modeon');
+  groups.mesh.ids.forEach(id=>{if(last['v'+id]!==meshOn&&ready){last['v'+id]=meshOn;vis(id,meshOn)}});
+  groups.mesh.marks.forEach(d=>d.classList.toggle('off',!meshOn));
+
+  /* clock + banner */
+  const cm=clockMin(t);clockEl.classList.toggle('on',cm!==null);if(cm!==null)clockEl.innerHTML=`<small>SIM</small>${hhmm(cm)}`;
+  const bt=i===7&&p>=.3&&p<.62?'Base camp alert · V-04 is outside the permitted zone (cliff edge)':i===7&&p>=.62?'SOS from V-02 · rescue team R-1 dispatched':'';
+  const hb=CH[S.c].hist&&zone===1?'Nearby: Old fort wall, within 5 min walk':'';
+  if(bt||hb){banner.textContent=bt||hb;banner.classList.toggle('info',!!hb)}banner.classList.toggle('on',!!(bt||hb));
+  $('#hint').classList.toggle('off',i>0||p>.12);
+
+  /* phone */
+  if(CH[S.c].hist)renderHist();
+  const scr=CH[S.c].hist?[null,'hnear','hist'][zone]:phoneScr(i,p);
+  if(scr!==lastScr){lastScr=scr;if(scr){screen.innerHTML='<div style="height:100%">'+SCR[scr]()+'</div>';phone.classList.add('on')}else phone.classList.remove('on')}
+
+  /* cards with live values */
+  if(i===2){const rem=Math.round((1-s)*45),nx=PICK.find(q=>q.u>s+.001);
+    $('#c-time').textContent=hhmm(clockMin(Math.max(2,t)));$('#c-km').textContent=rem+' km';
+    $('#c-board').textContent=PICK.filter(q=>s>=q.u).length+' of 3 stops';$('#c-next').textContent=nx?nx.n+' '+nx.tm:'Base camp';}
+  if(i===10){const n=V.filter((v,kk)=>t>10.86+.04*kk).length;$('#c-ret').textContent=n+' of 6';$('#c-dev').textContent=Math.max(0,n-(t>10.9?0:1))+' of 6'}
+  if(i===8&&performance.now()-lastDash>180){lastDash=performance.now();renderDash(t)}
+  requestAnimationFrame(render);
+}
+
+/* ---------- scroll ---------- */
+const probeY=()=>{const vh=innerHeight;if(S.mobile){const b=stage.getBoundingClientRect().bottom;return b+(vh-b)*.3}return vh*.4};
+function onScroll(){
+  const pr=probeY();let i=0;
+  secs.forEach((s,k)=>{if(s.getBoundingClientRect().top<=pr)i=k});
+  const r=secs[i].getBoundingClientRect();
+  const c=CH[i];S.c=i;S.i=c.base;S.r=clamp((pr-r.top)/r.height);S.p=lerp(c.from||0,c.to===undefined?1:c.to,clamp((pr-r.top)/r.height));S.t=S.i+S.p;
+  const total=document.documentElement.scrollHeight-innerHeight;
+  $('#bar').style.width=(total>0?clamp(scrollY/total)*100:0)+'%';
+}
+function go(i){i=clamp(i,0,CH.length-1);const r=secs[i].getBoundingClientRect();
+  scrollTo({top:scrollY+r.top-probeY()+.04*r.height+2,behavior:RM?'auto':'smooth'})}
+function measure(){S.mobile=matchMedia('(max-width:860px)').matches;map.resize();onScroll()}
+addEventListener('scroll',onScroll,{passive:true});addEventListener('resize',measure);
+$('#prev').onclick=()=>{stop();go(S.c-1)};$('#next').onclick=()=>{stop();go(S.c+1)};
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();go(S.c+1)}if(e.key==='ArrowLeft'){e.preventDefault();go(S.c-1)}});
+function recenter(){free=false;render.sig='';$('#recenter').hidden=true}
+$('#recenter').onclick=recenter;
+const toc=$('#toc'),menu=$('#menu');
+const openToc=o=>{toc.hidden=!o;menu.setAttribute('aria-expanded',o);if(o){const b=toc.children[S.c];b.focus()}};
+CH.forEach((c,i)=>{const b=document.createElement('button');b.innerHTML=`<i>${i+1}</i>${c.t}`;b.onclick=()=>{openToc(false);stop();go(i)};toc.appendChild(b)});
+menu.onclick=()=>openToc(toc.hidden);
+addEventListener('click',e=>{if(!toc.hidden&&!toc.contains(e.target)&&e.target!==menu)openToc(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape')openToc(false);
+  if(e.key==='Home'){e.preventDefault();stop();go(0)}if(e.key==='End'){e.preventDefault();stop();go(CH.length-1)}});
+let playing=false,prevT=0;
+function stop(){playing=false;$('#play').textContent='▶ Play tour'}
+function step(ts){if(!playing)return;const dt=Math.min(.05,(ts-prevT)/1000);prevT=ts;
+  acc+=innerHeight*(S.mobile?.07:.11)*dt;if(acc>=1){scrollBy({top:Math.floor(acc),behavior:'instant'});acc%=1}
+  if(scrollY+innerHeight>=document.documentElement.scrollHeight-2)return stop();requestAnimationFrame(step)}
+let acc=0;
+function play(){playing=true;$('#play').textContent='❚❚ Pause';prevT=performance.now();requestAnimationFrame(step)}
+$('#play').onclick=()=>playing?stop():play();
+['wheel','touchstart'].forEach(n=>addEventListener(n,stop,{passive:true}));
+$('#tilt').onclick=e=>{flat=!flat;e.target.textContent=flat?'3D view':'2D view'};
+$('#start').onclick=()=>$('#cover').classList.add('gone');
+$('#auto').onclick=()=>{$('#cover').classList.add('gone');play()};
+measure();requestAnimationFrame(render);
+const deep=/^#chapter-(\d+)$/.exec(location.hash);if(deep&&+deep[1]>1){$('#cover').classList.add('gone');setTimeout(()=>go(+deep[1]-1),100)}
+})();
+</script>
+
+
+</body></html>
