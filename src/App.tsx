@@ -125,7 +125,7 @@ function Districts({all,name}:{all:Place[];name?:string}){
 
 function Eco({all}:{all:Place[]}){
   const steps=['Online ticket linked to a visitor ID','Ticket check and safety briefing at base camp','Wearable linked to the visitor ID','Trail tracking with off-trail warnings and SOS','Base camp dashboard and rescue response','Device return and check-out']
-  return <><section className="bg-forest text-ivory"><div className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm"><b>EcoGuard story map · Savandurga · simulated data</b><a className="underline ml-auto" href="ecoguard-story.html" target="_blank" rel="noreferrer">Open full screen</a></div>
+  return <><section className="bg-forest text-ivory"><div className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm"><b>EcoGuard story map · Savandurga · simulated data</b><a className="btn !bg-gold ml-auto" href="#/journeys/savandurga-billigudda">Fly the trek close up</a><a className="underline" href="ecoguard-story.html" target="_blank" rel="noreferrer">Open full screen</a></div>
     <iframe src="ecoguard-story.html" title="EcoGuard story map" className="block w-full border-0 h-[calc(100dvh-6rem)]"/></section>
     <Section title="EcoGuard and responsible tourism" sub="Discovery brings visitors; conservation decides how many, where and how.">
     <div className="rounded-xl border-2 border-dashed border-gold bg-white p-4"><b>Proposed integration. None of the EcoGuard functions below is connected to this prototype.</b>

@@ -15,3 +15,5 @@ select,input{border:1px solid #d8cdb4;border-radius:8px;padding:.4rem .6rem;back
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 .stopmark{width:26px;height:26px;border-radius:50%;background:#fff;color:var(--color-forest);border:3px solid var(--color-forest);font:700 12px var(--font-sans);cursor:pointer}
 .traveller{width:18px;height:18px;border-radius:50%;background:#ffb020;border:3px solid #fff;box-shadow:0 0 0 6px #ffb02055;pointer-events:none}
+
+.waymark{background:#fff;color:var(--color-forest);border:2px solid var(--color-forest);border-radius:999px;padding:2px 9px;font:700 11px var(--font-sans);white-space:nowrap;cursor:pointer}
